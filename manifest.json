@@ -1,0 +1,9 @@
+{
+  "name": "まつりつくばPOS Ver.3",
+  "short_name": "祭りPOS",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F4F8FB",
+  "theme_color": "#173F5F",
+  "icons": []
+}
