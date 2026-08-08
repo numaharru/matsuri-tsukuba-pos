@@ -1,9 +1,12 @@
 {
-  "name": "まつりつくばPOS Ver.3",
-  "short_name": "祭りPOS",
+  "name": "まつりつくば POS",
+  "short_name": "まつりPOS",
+  "description": "まつりつくば出店用のシンプルなPOS・売上進捗管理アプリ",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#F4F8FB",
-  "theme_color": "#173F5F",
-  "icons": []
+  "background_color": "#f4f2ed",
+  "theme_color": "#151b2b",
+  "lang": "ja",
+  "orientation": "portrait-primary"
 }

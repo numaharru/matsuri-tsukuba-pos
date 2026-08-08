@@ -1,300 +1,439 @@
-
-const APP_VERSION = "3.0.0";
-const STORAGE_KEY = "matsuri_pos_v3_sales";
+"use strict";
 
 const PRODUCTS = [
-  {id:"yakitori", name:"焼き鳥セット", price:1000, goal:250},
-  {id:"karaage", name:"唐揚げ", price:500, goal:175},
-  {id:"potato", name:"ポテト", price:400, goal:175},
-  {id:"kakigori", name:"かき氷", price:300, goal:300},
-  {id:"beer", name:"ビール", price:500, goal:250},
-  {id:"highball", name:"ハイボール・酎ハイ", price:400, goal:225},
-  {id:"tequila", name:"テキーラ", price:500, goal:50},
-  {id:"softdrink", name:"ソフトドリンク", price:300, goal:50}
+  { id: "yakitori", name: "焼き鳥セット", price: 1000, target: 250, icon: "🍗" },
+  { id: "karaage", name: "唐揚げ", price: 500, target: 175, icon: "🥡" },
+  { id: "potato", name: "ポテト", price: 400, target: 175, icon: "🍟" },
+  { id: "kakigori", name: "かき氷", price: 300, target: 300, icon: "🍧" },
+  { id: "beer", name: "ビール", price: 500, target: 250, icon: "🍺" },
+  { id: "highball", name: "ハイボール・酎ハイ", price: 400, target: 225, icon: "🥃" },
+  { id: "tequila", name: "テキーラ", price: 500, target: 50, icon: "🍋" },
+  { id: "softdrink", name: "ソフトドリンク", price: 300, target: 50, icon: "🥤" }
 ];
 
-const DAILY_GOAL = 752500;
-
-const state = {
-  cart: [],
-  sales: loadSales(),
-  payment: "現金"
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyB5o5L-iMPpja24HFGdG3ucGWCtKpviY0I",
+  authDomain: "matsuri-tsukuba-pos.firebaseapp.com",
+  projectId: "matsuri-tsukuba-pos",
+  storageBucket: "matsuri-tsukuba-pos.firebasestorage.app",
+  messagingSenderId: "920341799794",
+  appId: "1:920341799794:web:e72023730704f5066c33eb"
 };
 
-function loadSales(){
-  try{
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-  }catch{
-    return [];
-  }
-}
-function saveSales(){
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state.sales));
-}
-function yen(n){
-  return `¥${Number(n||0).toLocaleString("ja-JP")}`;
-}
-function toast(msg){
-  const el = document.getElementById("toast");
-  el.textContent = msg;
-  el.classList.add("show");
-  setTimeout(()=>el.classList.remove("show"),1600);
-}
-function totals(){
-  const totalSales = state.sales.reduce((s,x)=>s+x.total,0);
-  const totalItems = state.sales.reduce((s,x)=>s+x.items.reduce((a,b)=>a+b.qty,0),0);
-  return {totalSales,totalItems};
-}
+const EVENT_ID = "matsuri-tsukuba-2026";
+const DAILY_TARGET = PRODUCTS.reduce((sum, product) => sum + product.price * product.target, 0);
+const DEVICE_ID_KEY = "matsuriTsukubaPos.deviceId";
+const DEVICE_CODE_KEY = "matsuriTsukubaPos.deviceCode";
 
-function renderProducts(){
-  const grid = document.getElementById("productGrid");
-  grid.innerHTML = PRODUCTS.map(p=>`
-    <button class="product-btn" data-id="${p.id}">
-      <strong>${p.name}</strong>
-      <span>${yen(p.price)}</span>
-    </button>
-  `).join("");
-  grid.querySelectorAll(".product-btn").forEach(btn=>{
-    btn.addEventListener("click",()=>addToCart(btn.dataset.id));
+let cart = {};
+let sales = [];
+let paymentMethod = "現金";
+let toastTimer;
+let salesRef = null;
+let syncState = "starting";
+
+const yen = (value) => `¥${Number(value || 0).toLocaleString("ja-JP")}`;
+const el = (id) => document.getElementById(id);
+
+function todayKey() {
+  const formatter = new Intl.DateTimeFormat("ja-JP", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
   });
+  const parts = Object.fromEntries(formatter.formatToParts(new Date()).map((part) => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-function addToCart(id){
-  const p = PRODUCTS.find(x=>x.id===id);
-  const found = state.cart.find(x=>x.id===id);
-  if(found) found.qty += 1;
-  else state.cart.push({...p,qty:1});
-  renderCart();
-}
-
-function changeQty(id,delta){
-  const item = state.cart.find(x=>x.id===id);
-  if(!item) return;
-  item.qty += delta;
-  if(item.qty<=0) state.cart = state.cart.filter(x=>x.id!==id);
-  renderCart();
-}
-
-function renderCart(){
-  const list = document.getElementById("cartList");
-  if(!state.cart.length){
-    list.innerHTML = '<p class="empty">商品をタップしてください</p>';
-  }else{
-    list.innerHTML = state.cart.map(i=>`
-      <div class="cart-row">
-        <div>
-          <strong>${i.name}</strong>
-          <div class="cart-sub">${yen(i.price)} × ${i.qty}</div>
-        </div>
-        <div class="qty">
-          <button data-id="${i.id}" data-delta="-1">−</button>
-          <strong>${i.qty}</strong>
-          <button data-id="${i.id}" data-delta="1">＋</button>
-        </div>
-        <button class="remove-btn" data-remove="${i.id}">削除</button>
-      </div>
-    `).join("");
-    list.querySelectorAll("[data-delta]").forEach(btn=>{
-      btn.addEventListener("click",()=>changeQty(btn.dataset.id,Number(btn.dataset.delta)));
-    });
-    list.querySelectorAll("[data-remove]").forEach(btn=>{
-      btn.addEventListener("click",()=>{
-        state.cart = state.cart.filter(x=>x.id!==btn.dataset.remove);
-        renderCart();
-      });
-    });
+function getDeviceId() {
+  let id = localStorage.getItem(DEVICE_ID_KEY);
+  if (!id) {
+    id = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    localStorage.setItem(DEVICE_ID_KEY, id);
   }
-  document.getElementById("cartTotal").textContent = yen(cartTotal());
-  updateChange();
-}
-function cartTotal(){
-  return state.cart.reduce((s,x)=>s+x.price*x.qty,0);
-}
-function updateChange(){
-  const received = Number(document.getElementById("received").value || 0);
-  const change = state.payment==="現金" ? Math.max(received-cartTotal(),0) : 0;
-  document.getElementById("change").textContent = yen(change);
+  return id;
 }
 
-function checkout(){
-  const total = cartTotal();
-  if(!state.cart.length) return toast("商品を選んでください");
-  if(state.payment==="現金"){
-    const received = Number(document.getElementById("received").value || 0);
-    if(received<total) return toast("受取金額が不足しています");
+function getDeviceCode() {
+  let code = localStorage.getItem(DEVICE_CODE_KEY);
+  if (!code) {
+    code = Math.random().toString(36).slice(2, 5).toUpperCase();
+    localStorage.setItem(DEVICE_CODE_KEY, code);
   }
-
-  state.sales.unshift({
-    id: crypto.randomUUID(),
-    orderNo: nextOrderNo(),
-    timestamp: new Date().toISOString(),
-    payment: state.payment,
-    received: Number(document.getElementById("received").value || 0),
-    total,
-    items: state.cart.map(x=>({id:x.id,name:x.name,price:x.price,qty:x.qty}))
-  });
-
-  saveSales();
-  state.cart = [];
-  document.getElementById("received").value = "";
-  renderAll();
-  toast("会計を記録しました");
-}
-function nextOrderNo(){
-  const today = new Date().toISOString().slice(0,10);
-  const todays = state.sales.filter(x=>x.timestamp.slice(0,10)===today);
-  return todays.length+1;
+  return code;
 }
 
-function soldCount(id){
-  return state.sales.reduce((sum,sale)=>{
-    return sum + sale.items.filter(i=>i.id===id).reduce((a,b)=>a+b.qty,0);
-  },0);
+function nextOrderNumber() {
+  const key = `matsuriTsukubaPos.counter.${todayKey()}`;
+  const next = Number(localStorage.getItem(key) || 0) + 1;
+  localStorage.setItem(key, String(next));
+  return `${getDeviceCode()}-${String(next).padStart(3, "0")}`;
 }
 
-function renderSummary(){
-  const {totalSales,totalItems} = totals();
-  const rate = DAILY_GOAL ? Math.round(totalSales/DAILY_GOAL*100) : 0;
-  document.getElementById("totalSales").textContent = yen(totalSales);
-  document.getElementById("totalItems").textContent = totalItems;
-  document.getElementById("goalRate").textContent = `${rate}%`;
-  document.getElementById("goalBar").style.width = `${Math.min(rate,100)}%`;
-  document.getElementById("remainingSales").textContent = yen(Math.max(DAILY_GOAL-totalSales,0));
+function cartQuantity() {
+  return Object.values(cart).reduce((sum, qty) => sum + qty, 0);
 }
 
-function renderProgress(){
-  const wrap = document.getElementById("progressList");
-  wrap.innerHTML = PRODUCTS.map(p=>{
-    const sold = soldCount(p.id);
-    const rate = p.goal ? Math.round(sold/p.goal*100) : 0;
+function cartTotal() {
+  return PRODUCTS.reduce((sum, product) => sum + product.price * (cart[product.id] || 0), 0);
+}
+
+function currentDaySales() {
+  return sales.filter((sale) => sale.businessDate === todayKey());
+}
+
+function showToast(message) {
+  const toast = el("toast");
+  toast.textContent = message;
+  toast.classList.add("show");
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toast.classList.remove("show"), 2400);
+}
+
+function renderProducts() {
+  el("productGrid").innerHTML = PRODUCTS.map((product) => {
+    const count = cart[product.id] || 0;
     return `
-      <div class="progress-item">
-        <div class="progress-head">
-          <strong>${p.name}</strong>
-          <span>${sold} / ${p.goal}</span>
-        </div>
-        <div class="bar"><div style="width:${Math.min(rate,100)}%"></div></div>
-        <div class="progress-meta">達成率 ${rate}%・残り ${Math.max(p.goal-sold,0)}・売上 ${yen(sold*p.price)}</div>
-      </div>
-    `;
+      <button class="product-button" type="button" data-product="${product.id}" aria-label="${product.name}を追加 ${yen(product.price)}">
+        ${count ? `<span class="product-cart-count">${count}</span>` : ""}
+        <span class="product-icon" aria-hidden="true">${product.icon}</span>
+        <span class="product-name">${product.name}</span>
+        <span class="product-price">${yen(product.price)}</span>
+        <span class="product-add" aria-hidden="true">＋</span>
+      </button>`;
   }).join("");
 }
 
-function renderHistory(){
-  const wrap = document.getElementById("historyList");
-  if(!state.sales.length){
-    wrap.innerHTML = '<p class="empty">まだ会計履歴がありません</p>';
+function updateCart(productId, delta) {
+  const next = Math.max(0, (cart[productId] || 0) + delta);
+  if (next === 0) delete cart[productId];
+  else cart[productId] = next;
+  renderRegister();
+}
+
+function renderRegister() {
+  renderProducts();
+  const items = PRODUCTS.filter((product) => cart[product.id]);
+  el("cartEmpty").hidden = items.length > 0;
+  el("cartItems").innerHTML = items.map((product) => `
+    <div class="cart-row">
+      <div>
+        <div class="cart-row-name">${product.name}</div>
+        <div class="cart-row-price">${yen(product.price * cart[product.id])}</div>
+      </div>
+      <div class="quantity-control" aria-label="${product.name}の数量">
+        <button type="button" data-quantity="-1" data-product="${product.id}" aria-label="1つ減らす">−</button>
+        <span>${cart[product.id]}</span>
+        <button type="button" data-quantity="1" data-product="${product.id}" aria-label="1つ増やす">＋</button>
+      </div>
+    </div>`).join("");
+  el("cartCount").textContent = `${cartQuantity()}点`;
+  el("cartTotal").textContent = yen(cartTotal());
+  el("openCheckout").disabled = items.length === 0 || !salesRef;
+}
+
+function setPayment(method) {
+  paymentMethod = method;
+  document.querySelectorAll(".payment-button").forEach((button) => {
+    button.classList.toggle("active", button.dataset.payment === method);
+  });
+  el("cashArea").classList.toggle("hidden", method !== "現金");
+  el("checkoutError").textContent = "";
+}
+
+function updateChange() {
+  const total = cartTotal();
+  const received = Number(el("receivedAmount").value || 0);
+  const change = received - total;
+  const display = el("changeDisplay");
+  display.className = "change-display";
+  if (!el("receivedAmount").value) display.classList.add("neutral");
+  else if (change < 0) display.classList.add("short");
+  display.querySelector("span").textContent = change < 0 ? "不足" : "お釣り";
+  display.querySelector("strong").textContent = yen(Math.abs(change));
+}
+
+function openCheckout() {
+  const total = cartTotal();
+  if (!total || !salesRef) return;
+  paymentMethod = "現金";
+  el("checkoutTotal").textContent = yen(total);
+  el("receivedAmount").value = "";
+  el("checkoutError").textContent = "";
+  setPayment("現金");
+  updateChange();
+  el("checkoutDialog").showModal();
+}
+
+function completeSale() {
+  const total = cartTotal();
+  if (!total || !salesRef) return;
+  const received = paymentMethod === "現金" ? Number(el("receivedAmount").value || 0) : total;
+  if (paymentMethod === "現金" && received < total) {
+    el("checkoutError").textContent = "お預かり金額が不足しています";
     return;
   }
-  wrap.innerHTML = state.sales.map(s=>{
-    const dt = new Date(s.timestamp);
+
+  const orderNumber = nextOrderNumber();
+  const items = PRODUCTS.filter((product) => cart[product.id]).map((product) => ({
+    id: product.id,
+    name: product.name,
+    price: product.price,
+    quantity: cart[product.id]
+  }));
+  const id = `${getDeviceId()}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const sale = {
+    orderNumber,
+    businessDate: todayKey(),
+    createdAt: new Date().toISOString(),
+    deviceId: getDeviceId(),
+    deviceCode: getDeviceCode(),
+    items,
+    total,
+    payment: paymentMethod,
+    received,
+    change: received - total,
+    voidedAt: null
+  };
+
+  salesRef.doc(id).set(sale).catch(() => showToast("会計の同期に失敗しました。通信を確認してください"));
+  cart = {};
+  el("checkoutDialog").close();
+  renderRegister();
+  showToast(navigator.onLine ? `注文 #${orderNumber}　会計完了` : `注文 #${orderNumber}　端末に保存しました`);
+}
+
+function activeSales() {
+  return currentDaySales().filter((sale) => !sale.voidedAt);
+}
+
+function productSoldCount(productId) {
+  return activeSales().reduce((sum, sale) => {
+    const item = sale.items.find((entry) => entry.id === productId);
+    return sum + (item ? item.quantity : 0);
+  }, 0);
+}
+
+function renderProgress() {
+  const validSales = activeSales();
+  const total = validSales.reduce((sum, sale) => sum + sale.total, 0);
+  const items = validSales.reduce((sum, sale) => sum + sale.items.reduce((count, item) => count + item.quantity, 0), 0);
+  const percent = DAILY_TARGET ? Math.round((total / DAILY_TARGET) * 100) : 0;
+  el("salesTotal").textContent = yen(total);
+  el("salesTargetLabel").textContent = `目標 ${yen(DAILY_TARGET)}`;
+  el("transactionCount").textContent = `${validSales.length}件`;
+  el("itemCount").textContent = `販売 ${items}点`;
+  el("overallPercent").textContent = `${percent}%`;
+  el("overallBar").style.width = `${Math.min(percent, 100)}%`;
+  el("remainingSales").textContent = total >= DAILY_TARGET ? `目標達成 ＋${yen(total - DAILY_TARGET)}` : `目標まで ${yen(DAILY_TARGET - total)}`;
+
+  el("productProgress").innerHTML = PRODUCTS.map((product) => {
+    const sold = productSoldCount(product.id);
+    const productPercent = Math.round((sold / product.target) * 100);
     return `
-      <div class="history-item">
-        <div class="history-head">
-          <strong>#${s.orderNo} ${yen(s.total)}</strong>
-          <button class="text-danger" data-cancel="${s.id}">取消</button>
+      <article class="product-progress-card ${sold >= product.target ? "goal-reached" : ""}">
+        <div class="product-progress-top">
+          <span class="product-progress-name">${product.icon} ${product.name}</span>
+          <span class="product-progress-value"><strong>${sold}</strong> / ${product.target}　${productPercent}%</span>
         </div>
-        <div>${s.items.map(i=>`${i.name}×${i.qty}`).join("、")}</div>
-        <small>${dt.toLocaleString("ja-JP")}・${s.payment}</small>
-      </div>
-    `;
+        <div class="progress-track"><div class="progress-bar" style="width:${Math.min(productPercent, 100)}%"></div></div>
+      </article>`;
   }).join("");
-  wrap.querySelectorAll("[data-cancel]").forEach(btn=>{
-    btn.addEventListener("click",()=>{
-      if(confirm("この会計を取り消しますか？")){
-        state.sales = state.sales.filter(x=>x.id!==btn.dataset.cancel);
-        saveSales();
-        renderAll();
-      }
-    });
-  });
 }
 
-function exportCsv(){
-  const rows = [["注文番号","日時","支払方法","商品","数量","単価","小計"]];
-  [...state.sales].reverse().forEach(s=>{
-    s.items.forEach(i=>{
-      rows.push([
-        s.orderNo,
-        new Date(s.timestamp).toLocaleString("ja-JP"),
-        s.payment,
-        i.name,
-        i.qty,
-        i.price,
-        i.qty*i.price
-      ]);
-    });
+function formatDate(iso) {
+  return new Intl.DateTimeFormat("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+}
+
+function renderHistory() {
+  const daySales = currentDaySales();
+  el("historyEmpty").hidden = daySales.length > 0;
+  el("historyList").innerHTML = daySales.map((sale) => `
+    <article class="history-card" style="${sale.voidedAt ? "opacity:.48" : ""}">
+      <div class="history-top">
+        <span class="history-order">注文 #${sale.orderNumber}${sale.voidedAt ? "（取消済）" : ""}</span>
+        <span class="history-total">${yen(sale.total)}</span>
+      </div>
+      <div class="history-meta">${formatDate(sale.createdAt)} ・ ${sale.payment} ・ 端末${sale.deviceCode || "---"}</div>
+      <div class="history-items">${sale.items.map((item) => `${item.name} × ${item.quantity}`).join("<br>")}</div>
+      ${sale.voidedAt ? "" : `<button class="void-button" type="button" data-void="${sale.id}">この会計を取り消す</button>`}
+    </article>`).join("");
+}
+
+function voidSale(id) {
+  const sale = sales.find((entry) => entry.id === id);
+  if (!sale || !salesRef || !window.confirm(`注文 #${sale.orderNumber} を取り消しますか？`)) return;
+  salesRef.doc(id).update({ voidedAt: new Date().toISOString() }).catch(() => showToast("取消の同期に失敗しました"));
+  showToast(navigator.onLine ? `注文 #${sale.orderNumber} を取り消しました` : "取消を端末に保存しました");
+}
+
+function csvCell(value) {
+  return `"${String(value ?? "").replaceAll('"', '""')}"`;
+}
+
+function exportCsv() {
+  const daySales = currentDaySales();
+  if (!daySales.length) {
+    showToast("保存する会計履歴がありません");
+    return;
+  }
+  const rows = [["注文番号", "営業日", "日時", "端末", "状態", "支払方法", "商品名", "単価", "数量", "小計", "会計合計"]];
+  daySales.slice().reverse().forEach((sale) => {
+    sale.items.forEach((item) => rows.push([
+      sale.orderNumber,
+      sale.businessDate,
+      new Date(sale.createdAt).toLocaleString("ja-JP"),
+      sale.deviceCode || "",
+      sale.voidedAt ? "取消" : "有効",
+      sale.payment,
+      item.name,
+      item.price,
+      item.quantity,
+      item.price * item.quantity,
+      sale.total
+    ]));
   });
-  const csv = "\uFEFF" + rows.map(r=>r.map(v=>`"${String(v).replaceAll('"','""')}"`).join(",")).join("\n");
-  const blob = new Blob([csv],{type:"text/csv;charset=utf-8;"});
+  const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `matsuri_sales_${new Date().toISOString().slice(0,10)}.csv`;
-  a.click();
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `matsuri-pos-${todayKey()}.csv`;
+  link.click();
   URL.revokeObjectURL(url);
+  showToast("本日分のCSVを保存しました");
 }
 
-function renderAll(){
-  renderProducts();
-  renderCart();
-  renderSummary();
+async function resetData() {
+  const targets = activeSales();
+  if (!targets.length) return showToast("取消するデータがありません");
+  if (!navigator.onLine) return showToast("一括取消はオンライン時に行ってください");
+  if (!window.confirm("本日の有効な会計をすべて取り消します。よろしいですか？")) return;
+  if (!window.confirm("最終確認：全端末の本日売上が0円になります。続けますか？")) return;
+
+  try {
+    for (let i = 0; i < targets.length; i += 400) {
+      const batch = firebase.firestore().batch();
+      targets.slice(i, i + 400).forEach((sale) => batch.update(salesRef.doc(sale.id), { voidedAt: new Date().toISOString() }));
+      await batch.commit();
+    }
+    showToast("本日の会計をすべて取り消しました");
+  } catch (error) {
+    showToast("一括取消を完了できませんでした");
+  }
+}
+
+function switchTab(name) {
+  document.querySelectorAll(".tab").forEach((tab) => {
+    const active = tab.dataset.tab === name;
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-selected", String(active));
+  });
+  document.querySelectorAll(".view").forEach((view) => view.classList.remove("active"));
+  el(`${name}View`).classList.add("active");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function updateConnection() {
+  const status = el("connectionStatus");
+  status.className = "status-pill";
+  if (!navigator.onLine) {
+    status.textContent = "オフライン保存";
+    status.classList.add("offline");
+  } else if (syncState === "synced") {
+    status.textContent = "同期済み";
+    status.classList.add("synced");
+  } else {
+    status.textContent = "同期中";
+    status.classList.add("syncing");
+  }
+}
+
+function renderAll() {
+  renderRegister();
   renderProgress();
   renderHistory();
 }
 
-document.querySelectorAll(".tab").forEach(btn=>{
-  btn.addEventListener("click",()=>{
-    document.querySelectorAll(".tab,.panel").forEach(x=>x.classList.remove("active"));
-    btn.classList.add("active");
-    document.getElementById(btn.dataset.target).classList.add("active");
-  });
-});
-document.querySelectorAll(".payment").forEach(btn=>{
-  btn.addEventListener("click",()=>{
-    document.querySelectorAll(".payment").forEach(x=>x.classList.remove("active"));
-    btn.classList.add("active");
-    state.payment = btn.dataset.payment;
-    const isCash = state.payment==="現金";
-    document.getElementById("receivedWrap").style.display = isCash ? "grid" : "none";
-    document.getElementById("quickCash").style.display = isCash ? "grid" : "none";
-    updateChange();
-  });
-});
-document.querySelectorAll("[data-cash]").forEach(btn=>{
-  btn.addEventListener("click",()=>{
-    document.getElementById("received").value = btn.dataset.cash;
-    updateChange();
-  });
-});
-document.getElementById("received").addEventListener("input",updateChange);
-document.getElementById("clearCart").addEventListener("click",()=>{state.cart=[];renderCart()});
-document.getElementById("checkoutBtn").addEventListener("click",checkout);
-document.getElementById("exportCsv").addEventListener("click",exportCsv);
-document.getElementById("resetSales").addEventListener("click",()=>{
-  if(confirm("売上履歴をすべて削除しますか？")){
-    state.sales=[];
-    saveSales();
-    renderAll();
+async function connectFirebase() {
+  firebase.initializeApp(FIREBASE_CONFIG);
+  const db = firebase.firestore();
+  try {
+    await db.enablePersistence({ synchronizeTabs: true });
+  } catch (error) {
+    // 複数タブ競合などで永続化できない場合も、オンライン同期は継続する。
   }
-});
 
-let deferredPrompt;
-window.addEventListener("beforeinstallprompt",e=>{
-  e.preventDefault();
-  deferredPrompt=e;
-  const btn=document.getElementById("installBtn");
-  btn.hidden=false;
-  btn.addEventListener("click",async()=>{
-    deferredPrompt.prompt();
-    await deferredPrompt.userChoice;
-    deferredPrompt=null;
-    btn.hidden=true;
-  },{once:true});
-});
+  firebase.auth().onAuthStateChanged(async (user) => {
+    if (!user) {
+      try {
+        await firebase.auth().signInAnonymously();
+      } catch (error) {
+        syncState = "error";
+        updateConnection();
+        showToast("端末認証に失敗しました");
+      }
+      return;
+    }
 
-if("serviceWorker" in navigator){
-  window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js"));
+    salesRef = db.collection("events").doc(EVENT_ID).collection("sales");
+    renderRegister();
+    salesRef.orderBy("createdAt", "desc").onSnapshot({ includeMetadataChanges: true }, (snapshot) => {
+      sales = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+      syncState = snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites ? "syncing" : "synced";
+      updateConnection();
+      renderAll();
+    }, () => {
+      syncState = "error";
+      updateConnection();
+      showToast("売上データを同期できません");
+    });
+  });
 }
 
+document.addEventListener("click", (event) => {
+  const productButton = event.target.closest("[data-product]");
+  if (productButton && productButton.classList.contains("product-button")) updateCart(productButton.dataset.product, 1);
+  const quantityButton = event.target.closest("[data-quantity]");
+  if (quantityButton) updateCart(quantityButton.dataset.product, Number(quantityButton.dataset.quantity));
+  const tab = event.target.closest(".tab");
+  if (tab) switchTab(tab.dataset.tab);
+  const payment = event.target.closest("[data-payment]");
+  if (payment) setPayment(payment.dataset.payment);
+  const cash = event.target.closest("[data-cash]");
+  if (cash) {
+    el("receivedAmount").value = cash.dataset.cash === "exact" ? String(cartTotal()) : cash.dataset.cash;
+    updateChange();
+  }
+  const voidButton = event.target.closest("[data-void]");
+  if (voidButton) voidSale(voidButton.dataset.void);
+});
+
+el("clearCart").addEventListener("click", () => {
+  if (!cartQuantity() || window.confirm("入力中の注文をクリアしますか？")) {
+    cart = {};
+    renderRegister();
+  }
+});
+el("openCheckout").addEventListener("click", openCheckout);
+el("receivedAmount").addEventListener("input", updateChange);
+el("completeSale").addEventListener("click", completeSale);
+el("exportCsv").addEventListener("click", exportCsv);
+el("resetData").addEventListener("click", resetData);
+window.addEventListener("online", updateConnection);
+window.addEventListener("offline", updateConnection);
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(() => {}));
+}
+
+updateConnection();
 renderAll();
+
+if (window.firebase) connectFirebase();
+else {
+  syncState = "error";
+  updateConnection();
+  showToast("同期機能を読み込めませんでした");
+}
