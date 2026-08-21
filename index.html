@@ -18,7 +18,10 @@
         <p class="eyebrow">MATSURI TSUKUBA</p>
         <h1>まつりPOS</h1>
       </div>
-      <div id="connectionStatus" class="status-pill" aria-live="polite">オンライン</div>
+      <div id="connectionStatus" class="status-pill" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="connectionLabel">同期を確認中</span>
+      </div>
     </header>
 
     <nav class="tab-bar" aria-label="画面切り替え">
@@ -29,23 +32,27 @@
 
     <main>
       <section id="registerView" class="view active" aria-labelledby="registerTitle">
-        <div class="section-heading">
-          <div>
-            <p class="section-kicker">商品をタップ</p>
-            <h2 id="registerTitle">注文を入力</h2>
+        <div class="register-layout">
+          <div class="product-panel">
+            <div class="section-heading">
+              <div>
+                <p class="section-kicker">商品をタップ</p>
+                <h2 id="registerTitle">注文を入力</h2>
+              </div>
+            </div>
+            <div id="productGrid" class="product-grid"></div>
           </div>
-          <button id="clearCart" class="text-button" type="button">注文をクリア</button>
-        </div>
 
-        <div id="productGrid" class="product-grid"></div>
-
-        <section class="cart-card" aria-labelledby="cartTitle">
+          <section class="cart-card" aria-labelledby="cartTitle">
           <div class="cart-heading">
             <div>
               <p class="section-kicker">CURRENT ORDER</p>
               <h2 id="cartTitle">注文内容</h2>
             </div>
-            <span id="cartCount" class="count-badge">0点</span>
+            <div class="cart-actions">
+              <span id="cartCount" class="count-badge">0点</span>
+              <button id="clearCart" class="text-button" type="button">クリア</button>
+            </div>
           </div>
           <div id="cartEmpty" class="empty-state">上の商品をタップしてください</div>
           <div id="cartItems" class="cart-items"></div>
@@ -53,8 +60,20 @@
             <span>合計</span>
             <strong id="cartTotal">¥0</strong>
           </div>
-          <button id="openCheckout" class="primary-button" type="button" disabled>会計へ</button>
-        </section>
+          </section>
+        </div>
+
+        <div class="payment-dock" aria-label="支払方法">
+          <button class="checkout-action exact-cash" data-checkout="exact" type="button" disabled>
+            <span>現金ぴったり</span><small>そのまま会計完了</small>
+          </button>
+          <button class="checkout-action cash-change" data-checkout="change" type="button" disabled>
+            <span>現金・お釣り</span><small>預かり金額を入力</small>
+          </button>
+          <button class="checkout-action paypay" data-checkout="paypay" type="button" disabled>
+            <span>PayPay</span><small>そのまま会計完了</small>
+          </button>
+        </div>
       </section>
 
       <section id="progressView" class="view" aria-labelledby="progressTitle">
@@ -110,7 +129,7 @@
         <div class="dialog-heading">
           <div>
             <p class="section-kicker">CHECKOUT</p>
-            <h2>お会計</h2>
+            <h2>現金・お釣り</h2>
           </div>
           <button class="icon-button" value="cancel" aria-label="会計画面を閉じる">×</button>
         </div>
@@ -120,20 +139,10 @@
           <strong id="checkoutTotal">¥0</strong>
         </div>
 
-        <fieldset class="payment-fieldset">
-          <legend>支払方法</legend>
-          <div class="payment-options">
-            <button class="payment-button active" data-payment="現金" type="button">現金</button>
-            <button class="payment-button" data-payment="PayPay" type="button">PayPay</button>
-            <button class="payment-button" data-payment="その他" type="button">その他</button>
-          </div>
-        </fieldset>
-
-        <div id="cashArea" class="cash-area">
+        <div class="cash-area">
           <label for="receivedAmount">お預かり</label>
           <input id="receivedAmount" type="number" inputmode="numeric" min="0" step="100" placeholder="金額を入力" />
           <div class="cash-shortcuts">
-            <button type="button" data-cash="exact">ぴったり</button>
             <button type="button" data-cash="1000">¥1,000</button>
             <button type="button" data-cash="2000">¥2,000</button>
             <button type="button" data-cash="5000">¥5,000</button>
@@ -149,6 +158,13 @@
         <button id="completeSale" class="primary-button complete-button" type="button">会計完了</button>
       </form>
     </dialog>
+
+    <div id="saleComplete" class="sale-complete" role="status" aria-live="assertive" hidden>
+      <div class="complete-mark" aria-hidden="true">✓</div>
+      <strong id="completeTitle">会計完了</strong>
+      <span id="completeSummary"></span>
+      <button id="undoLastSale" type="button">直前の会計を取消</button>
+    </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js" defer></script>

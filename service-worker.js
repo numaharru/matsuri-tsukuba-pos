@@ -1,4 +1,4 @@
-const CACHE_NAME = "matsuri-pos-v5-sync-20260809";
+const CACHE_NAME = "matsuri-pos-v6-ipad-20260822";
 const APP_FILES = ["./", "./index.html", "./style.css", "./app.js", "./manifest.json"];
 
 self.addEventListener("install", (event) => {

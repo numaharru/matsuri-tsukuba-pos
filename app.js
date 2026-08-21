@@ -1,14 +1,15 @@
 "use strict";
 
 const PRODUCTS = [
-  { id: "yakitori", name: "焼き鳥セット", price: 1000, target: 250, icon: "🍗" },
-  { id: "karaage", name: "唐揚げ", price: 500, target: 175, icon: "🥡" },
-  { id: "potato", name: "ポテト", price: 400, target: 175, icon: "🍟" },
+  { id: "yakitori", name: "焼き鳥4本セット", price: 1000, target: 250, icon: "🍗", tone: "red" },
+  { id: "karaage", name: "からあげ", price: 500, target: 175, icon: "🥡", tone: "orange" },
+  { id: "potato", name: "フライドポテト", price: 400, target: 175, icon: "🍟", tone: "yellow" },
   { id: "kakigori", name: "かき氷", price: 300, target: 300, icon: "🍧" },
-  { id: "beer", name: "ビール", price: 500, target: 250, icon: "🍺" },
-  { id: "highball", name: "ハイボール・酎ハイ", price: 400, target: 225, icon: "🥃" },
-  { id: "tequila", name: "テキーラ", price: 500, target: 50, icon: "🍋" },
-  { id: "softdrink", name: "ソフトドリンク", price: 300, target: 50, icon: "🥤" }
+  { id: "softdrink", name: "ソフトドリンク", price: 300, target: 50, icon: "🥤", tone: "blue" },
+  { id: "beer", name: "ビール", price: 500, target: 250, icon: "🍺", tone: "yellow" },
+  { id: "highball", name: "ハイボール", price: 400, target: 112, icon: "🥃" },
+  { id: "sour", name: "サワー・カクテル", price: 400, target: 113, icon: "🍹", tone: "pink" },
+  { id: "tequila", name: "テキーラ", price: 500, target: 50, icon: "🍋", tone: "green" }
 ];
 
 const FIREBASE_CONFIG = {
@@ -27,10 +28,13 @@ const DEVICE_CODE_KEY = "matsuriTsukubaPos.deviceCode";
 
 let cart = {};
 let sales = [];
-let paymentMethod = "現金";
 let toastTimer;
+let completionTimer;
+let syncCompleteTimer;
 let salesRef = null;
 let syncState = "starting";
+let pendingCount = 0;
+let lastCompletedSale = null;
 
 const yen = (value) => `¥${Number(value || 0).toLocaleString("ja-JP")}`;
 const el = (id) => document.getElementById(id);
@@ -95,7 +99,7 @@ function renderProducts() {
   el("productGrid").innerHTML = PRODUCTS.map((product) => {
     const count = cart[product.id] || 0;
     return `
-      <button class="product-button" type="button" data-product="${product.id}" aria-label="${product.name}を追加 ${yen(product.price)}">
+      <button class="product-button ${product.tone ? `tone-${product.tone}` : ""}" type="button" data-product="${product.id}" aria-label="${product.name}を追加 ${yen(product.price)}">
         ${count ? `<span class="product-cart-count">${count}</span>` : ""}
         <span class="product-icon" aria-hidden="true">${product.icon}</span>
         <span class="product-name">${product.name}</span>
@@ -130,16 +134,9 @@ function renderRegister() {
     </div>`).join("");
   el("cartCount").textContent = `${cartQuantity()}点`;
   el("cartTotal").textContent = yen(cartTotal());
-  el("openCheckout").disabled = items.length === 0 || !salesRef;
-}
-
-function setPayment(method) {
-  paymentMethod = method;
-  document.querySelectorAll(".payment-button").forEach((button) => {
-    button.classList.toggle("active", button.dataset.payment === method);
+  document.querySelectorAll("[data-checkout]").forEach((button) => {
+    button.disabled = items.length === 0 || !salesRef;
   });
-  el("cashArea").classList.toggle("hidden", method !== "現金");
-  el("checkoutError").textContent = "";
 }
 
 function updateChange() {
@@ -154,23 +151,21 @@ function updateChange() {
   display.querySelector("strong").textContent = yen(Math.abs(change));
 }
 
-function openCheckout() {
+function openCashCheckout() {
   const total = cartTotal();
   if (!total || !salesRef) return;
-  paymentMethod = "現金";
   el("checkoutTotal").textContent = yen(total);
   el("receivedAmount").value = "";
   el("checkoutError").textContent = "";
-  setPayment("現金");
   updateChange();
   el("checkoutDialog").showModal();
 }
 
-function completeSale() {
+function completeSale(method = "現金", receivedAmount = null) {
   const total = cartTotal();
   if (!total || !salesRef) return;
-  const received = paymentMethod === "現金" ? Number(el("receivedAmount").value || 0) : total;
-  if (paymentMethod === "現金" && received < total) {
+  const received = receivedAmount === null ? total : Number(receivedAmount || 0);
+  if (method === "現金" && received < total) {
     el("checkoutError").textContent = "お預かり金額が不足しています";
     return;
   }
@@ -191,7 +186,7 @@ function completeSale() {
     deviceCode: getDeviceCode(),
     items,
     total,
-    payment: paymentMethod,
+    payment: method,
     received,
     change: received - total,
     voidedAt: null
@@ -199,9 +194,32 @@ function completeSale() {
 
   salesRef.doc(id).set(sale).catch(() => showToast("会計の同期に失敗しました。通信を確認してください"));
   cart = {};
-  el("checkoutDialog").close();
+  if (el("checkoutDialog").open) el("checkoutDialog").close();
   renderRegister();
-  showToast(navigator.onLine ? `注文 #${orderNumber}　会計完了` : `注文 #${orderNumber}　端末に保存しました`);
+  showSaleComplete({ id, ...sale });
+}
+
+function showSaleComplete(sale) {
+  lastCompletedSale = sale;
+  el("completeTitle").textContent = `注文 #${sale.orderNumber}　会計完了`;
+  el("completeSummary").textContent = `${sale.payment}・${yen(sale.total)}`;
+  el("saleComplete").hidden = false;
+  window.clearTimeout(completionTimer);
+  completionTimer = window.setTimeout(hideSaleComplete, 6500);
+}
+
+function hideSaleComplete() {
+  el("saleComplete").hidden = true;
+  lastCompletedSale = null;
+}
+
+function undoLastSale() {
+  if (!lastCompletedSale || !salesRef) return hideSaleComplete();
+  const sale = lastCompletedSale;
+  salesRef.doc(sale.id).update({ voidedAt: new Date().toISOString() })
+    .catch(() => showToast("取消の同期に失敗しました"));
+  hideSaleComplete();
+  showToast(`注文 #${sale.orderNumber} を取り消しました`);
 }
 
 function activeSales() {
@@ -337,15 +355,22 @@ function switchTab(name) {
 
 function updateConnection() {
   const status = el("connectionStatus");
+  const label = el("connectionLabel");
   status.className = "status-pill";
   if (!navigator.onLine) {
-    status.textContent = "オフライン保存";
+    label.textContent = `オフライン・未同期 ${pendingCount}件`;
     status.classList.add("offline");
-  } else if (syncState === "synced") {
-    status.textContent = "同期済み";
+  } else if (syncState === "complete") {
+    label.textContent = "同期完了";
     status.classList.add("synced");
+  } else if (syncState === "synced") {
+    label.textContent = "同期済み・未同期 0件";
+    status.classList.add("synced");
+  } else if (syncState === "error") {
+    label.textContent = "同期エラー";
+    status.classList.add("error");
   } else {
-    status.textContent = "同期中";
+    label.textContent = pendingCount ? `同期中・残り ${pendingCount}件` : "同期中…";
     status.classList.add("syncing");
   }
 }
@@ -380,10 +405,20 @@ async function connectFirebase() {
     salesRef = db.collection("events").doc(EVENT_ID).collection("sales");
     renderRegister();
     salesRef.orderBy("createdAt", "desc").onSnapshot({ includeMetadataChanges: true }, (snapshot) => {
+      const wasSyncing = syncState === "syncing" && pendingCount > 0;
       sales = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-      syncState = snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites ? "syncing" : "synced";
+      pendingCount = snapshot.docs.filter((doc) => doc.metadata.hasPendingWrites).length;
+      const nextState = snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites ? "syncing" : "synced";
+      syncState = wasSyncing && nextState === "synced" ? "complete" : nextState;
       updateConnection();
       renderAll();
+      if (syncState === "complete") {
+        window.clearTimeout(syncCompleteTimer);
+        syncCompleteTimer = window.setTimeout(() => {
+          syncState = "synced";
+          updateConnection();
+        }, 2200);
+      }
     }, () => {
       syncState = "error";
       updateConnection();
@@ -399,8 +434,11 @@ document.addEventListener("click", (event) => {
   if (quantityButton) updateCart(quantityButton.dataset.product, Number(quantityButton.dataset.quantity));
   const tab = event.target.closest(".tab");
   if (tab) switchTab(tab.dataset.tab);
-  const payment = event.target.closest("[data-payment]");
-  if (payment) setPayment(payment.dataset.payment);
+  const checkout = event.target.closest("[data-checkout]");
+  if (checkout && !checkout.disabled) {
+    if (checkout.dataset.checkout === "change") openCashCheckout();
+    else completeSale(checkout.dataset.checkout === "paypay" ? "PayPay" : "現金");
+  }
   const cash = event.target.closest("[data-cash]");
   if (cash) {
     el("receivedAmount").value = cash.dataset.cash === "exact" ? String(cartTotal()) : cash.dataset.cash;
@@ -416,9 +454,9 @@ el("clearCart").addEventListener("click", () => {
     renderRegister();
   }
 });
-el("openCheckout").addEventListener("click", openCheckout);
 el("receivedAmount").addEventListener("input", updateChange);
-el("completeSale").addEventListener("click", completeSale);
+el("completeSale").addEventListener("click", () => completeSale("現金", el("receivedAmount").value));
+el("undoLastSale").addEventListener("click", undoLastSale);
 el("exportCsv").addEventListener("click", exportCsv);
 el("resetData").addEventListener("click", resetData);
 window.addEventListener("online", updateConnection);
