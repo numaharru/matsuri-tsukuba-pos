@@ -27,6 +27,7 @@ const DEVICE_ID_KEY = "matsuriTsukubaPos.deviceId";
 const DEVICE_CODE_KEY = "matsuriTsukubaPos.deviceCode";
 
 let cart = {};
+let cartUnitPrices = {};
 let sales = [];
 let toastTimer;
 let completionTimer;
@@ -35,6 +36,7 @@ let salesRef = null;
 let syncState = "starting";
 let pendingCount = 0;
 let lastCompletedSale = null;
+let discountProductId = null;
 
 const yen = (value) => `¥${Number(value || 0).toLocaleString("ja-JP")}`;
 const el = (id) => document.getElementById(id);
@@ -80,7 +82,11 @@ function cartQuantity() {
 }
 
 function cartTotal() {
-  return PRODUCTS.reduce((sum, product) => sum + product.price * (cart[product.id] || 0), 0);
+  return PRODUCTS.reduce((sum, product) => sum + unitPriceFor(product) * (cart[product.id] || 0), 0);
+}
+
+function unitPriceFor(product) {
+  return cartUnitPrices[product.id] ?? product.price;
 }
 
 function currentDaySales() {
@@ -111,7 +117,10 @@ function renderProducts() {
 
 function updateCart(productId, delta) {
   const next = Math.max(0, (cart[productId] || 0) + delta);
-  if (next === 0) delete cart[productId];
+  if (next === 0) {
+    delete cart[productId];
+    delete cartUnitPrices[productId];
+  }
   else cart[productId] = next;
   renderRegister();
 }
@@ -120,23 +129,71 @@ function renderRegister() {
   renderProducts();
   const items = PRODUCTS.filter((product) => cart[product.id]);
   el("cartEmpty").hidden = items.length > 0;
-  el("cartItems").innerHTML = items.map((product) => `
+  el("cartItems").innerHTML = items.map((product) => {
+    const unitPrice = unitPriceFor(product);
+    const discount = product.price - unitPrice;
+    return `
     <div class="cart-row">
-      <div>
+      <div class="cart-row-main">
         <div class="cart-row-name">${product.name}</div>
-        <div class="cart-row-price">${yen(product.price * cart[product.id])}</div>
+        <div class="cart-row-price">
+          ${discount ? `<s>${yen(product.price)}</s> <strong>${yen(unitPrice)}</strong>／個` : `${yen(unitPrice * cart[product.id])}`}
+        </div>
+        <button class="line-discount-button ${discount ? "active" : ""}" type="button" data-discount-product="${product.id}">
+          ${discount ? `${yen(discount)}引き` : "値引き"}
+        </button>
       </div>
       <div class="quantity-control" aria-label="${product.name}の数量">
         <button type="button" data-quantity="-1" data-product="${product.id}" aria-label="1つ減らす">−</button>
         <span>${cart[product.id]}</span>
         <button type="button" data-quantity="1" data-product="${product.id}" aria-label="1つ増やす">＋</button>
       </div>
-    </div>`).join("");
+    </div>`;
+  }).join("");
   el("cartCount").textContent = `${cartQuantity()}点`;
   el("cartTotal").textContent = yen(cartTotal());
   document.querySelectorAll("[data-checkout]").forEach((button) => {
     button.disabled = items.length === 0 || !salesRef;
   });
+}
+
+function openDiscount(productId) {
+  const product = PRODUCTS.find((entry) => entry.id === productId);
+  if (!product || !cart[productId]) return;
+  discountProductId = productId;
+  el("discountProductName").textContent = product.name;
+  el("discountListPrice").textContent = yen(product.price);
+  el("discountPrice").value = String(unitPriceFor(product));
+  el("discountError").textContent = "";
+  el("discountDialog").showModal();
+}
+
+function setDiscountPreset(type) {
+  const product = PRODUCTS.find((entry) => entry.id === discountProductId);
+  if (!product) return;
+  const prices = {
+    minus100: Math.max(1, product.price - 100),
+    minus200: Math.max(1, product.price - 200),
+    half: Math.max(1, Math.floor(product.price / 2)),
+    regular: product.price
+  };
+  el("discountPrice").value = String(prices[type]);
+  el("discountError").textContent = "";
+}
+
+function applyDiscount() {
+  const product = PRODUCTS.find((entry) => entry.id === discountProductId);
+  if (!product) return;
+  const price = Number(el("discountPrice").value);
+  if (!Number.isFinite(price) || price < 1 || price > product.price) {
+    el("discountError").textContent = `1円から${yen(product.price)}の範囲で入力してください`;
+    return;
+  }
+  if (price === product.price) delete cartUnitPrices[product.id];
+  else cartUnitPrices[product.id] = Math.floor(price);
+  el("discountDialog").close();
+  discountProductId = null;
+  renderRegister();
 }
 
 function updateChange() {
@@ -171,12 +228,17 @@ function completeSale(method = "現金", receivedAmount = null) {
   }
 
   const orderNumber = nextOrderNumber();
-  const items = PRODUCTS.filter((product) => cart[product.id]).map((product) => ({
-    id: product.id,
-    name: product.name,
-    price: product.price,
-    quantity: cart[product.id]
-  }));
+  const items = PRODUCTS.filter((product) => cart[product.id]).map((product) => {
+    const price = unitPriceFor(product);
+    return {
+      id: product.id,
+      name: product.name,
+      listPrice: product.price,
+      discount: product.price - price,
+      price,
+      quantity: cart[product.id]
+    };
+  });
   const id = `${getDeviceId()}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const sale = {
     orderNumber,
@@ -194,6 +256,7 @@ function completeSale(method = "現金", receivedAmount = null) {
 
   salesRef.doc(id).set(sale).catch(() => showToast("会計の同期に失敗しました。通信を確認してください"));
   cart = {};
+  cartUnitPrices = {};
   if (el("checkoutDialog").open) el("checkoutDialog").close();
   renderRegister();
   showSaleComplete({ id, ...sale });
@@ -274,7 +337,10 @@ function renderHistory() {
         <span class="history-total">${yen(sale.total)}</span>
       </div>
       <div class="history-meta">${formatDate(sale.createdAt)} ・ ${sale.payment} ・ 端末${sale.deviceCode || "---"}</div>
-      <div class="history-items">${sale.items.map((item) => `${item.name} × ${item.quantity}`).join("<br>")}</div>
+      <div class="history-items">${sale.items.map((item) => {
+        const discount = item.discount || 0;
+        return `${item.name} × ${item.quantity}${discount ? `　<span class="history-discount">${yen(discount)}引き／個</span>` : ""}`;
+      }).join("<br>")}</div>
       ${sale.voidedAt ? "" : `<button class="void-button" type="button" data-void="${sale.id}">この会計を取り消す</button>`}
     </article>`).join("");
 }
@@ -296,7 +362,7 @@ function exportCsv() {
     showToast("保存する会計履歴がありません");
     return;
   }
-  const rows = [["注文番号", "営業日", "日時", "端末", "状態", "支払方法", "商品名", "単価", "数量", "小計", "会計合計"]];
+  const rows = [["注文番号", "営業日", "日時", "端末", "状態", "支払方法", "商品名", "通常単価", "販売単価", "値引額（1個）", "数量", "小計", "会計合計"]];
   daySales.slice().reverse().forEach((sale) => {
     sale.items.forEach((item) => rows.push([
       sale.orderNumber,
@@ -306,7 +372,9 @@ function exportCsv() {
       sale.voidedAt ? "取消" : "有効",
       sale.payment,
       item.name,
+      item.listPrice ?? item.price,
       item.price,
+      item.discount || 0,
       item.quantity,
       item.price * item.quantity,
       sale.total
@@ -444,6 +512,10 @@ document.addEventListener("click", (event) => {
     el("receivedAmount").value = cash.dataset.cash === "exact" ? String(cartTotal()) : cash.dataset.cash;
     updateChange();
   }
+  const discountButton = event.target.closest("[data-discount-product]");
+  if (discountButton) openDiscount(discountButton.dataset.discountProduct);
+  const discountPreset = event.target.closest("[data-discount-preset]");
+  if (discountPreset) setDiscountPreset(discountPreset.dataset.discountPreset);
   const voidButton = event.target.closest("[data-void]");
   if (voidButton) voidSale(voidButton.dataset.void);
 });
@@ -451,11 +523,13 @@ document.addEventListener("click", (event) => {
 el("clearCart").addEventListener("click", () => {
   if (!cartQuantity() || window.confirm("入力中の注文をクリアしますか？")) {
     cart = {};
+    cartUnitPrices = {};
     renderRegister();
   }
 });
 el("receivedAmount").addEventListener("input", updateChange);
 el("completeSale").addEventListener("click", () => completeSale("現金", el("receivedAmount").value));
+el("applyDiscount").addEventListener("click", applyDiscount);
 el("undoLastSale").addEventListener("click", undoLastSale);
 el("exportCsv").addEventListener("click", exportCsv);
 el("resetData").addEventListener("click", resetData);

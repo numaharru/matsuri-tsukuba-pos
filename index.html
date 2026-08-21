@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-title" content="まつりPOS" />
     <meta name="description" content="まつりつくば出店用のシンプルなPOS・売上進捗管理アプリ" />
     <link rel="manifest" href="./manifest.json" />
-    <link rel="stylesheet" href="./style.css?v=6-20260822" />
+    <link rel="stylesheet" href="./style.css?v=7-20260822" />
     <title>まつりつくば POS</title>
   </head>
   <body>
@@ -159,6 +159,35 @@
       </form>
     </dialog>
 
+    <dialog id="discountDialog" class="checkout-dialog discount-dialog">
+      <form method="dialog" class="checkout-sheet">
+        <div class="dialog-heading">
+          <div>
+            <p class="section-kicker">SALE PRICE</p>
+            <h2>値引き設定</h2>
+          </div>
+          <button class="icon-button" value="cancel" aria-label="値引き画面を閉じる">×</button>
+        </div>
+
+        <div class="discount-product-summary">
+          <strong id="discountProductName"></strong>
+          <span>通常価格 <b id="discountListPrice"></b></span>
+        </div>
+
+        <div class="discount-presets" aria-label="値引き方法">
+          <button type="button" data-discount-preset="minus100">100円引き</button>
+          <button type="button" data-discount-preset="minus200">200円引き</button>
+          <button type="button" data-discount-preset="half">半額</button>
+          <button type="button" data-discount-preset="regular">通常価格</button>
+        </div>
+
+        <label class="discount-price-label" for="discountPrice">販売単価</label>
+        <div class="discount-price-input"><span>¥</span><input id="discountPrice" type="number" inputmode="numeric" min="1" step="50" /></div>
+        <p id="discountError" class="form-error" role="alert"></p>
+        <button id="applyDiscount" class="primary-button" type="button">この注文に適用</button>
+      </form>
+    </dialog>
+
     <div id="saleComplete" class="sale-complete" role="status" aria-live="assertive" hidden>
       <div class="complete-mark" aria-hidden="true">✓</div>
       <strong id="completeTitle">会計完了</strong>
@@ -170,6 +199,6 @@
     <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js" defer></script>
     <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js" defer></script>
     <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore-compat.js" defer></script>
-    <script src="./app.js?v=6-20260822" defer></script>
+    <script src="./app.js?v=7-20260822" defer></script>
   </body>
 </html>
