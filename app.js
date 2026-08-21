@@ -198,7 +198,7 @@ function applyDiscount() {
 
 function updateChange() {
   const total = cartTotal();
-  const received = Number(el("receivedAmount").value || 0);
+  const received = receivedAmountValue();
   const change = received - total;
   const display = el("changeDisplay");
   display.className = "change-display";
@@ -208,13 +208,43 @@ function updateChange() {
   display.querySelector("strong").textContent = yen(Math.abs(change));
 }
 
+function receivedAmountValue() {
+  return Number(el("receivedAmount").value.replace(/\D/g, "") || 0);
+}
+
+function setReceivedAmount(value) {
+  const received = Math.max(0, Math.min(999999, Math.floor(Number(value) || 0)));
+  el("receivedAmount").value = received ? received.toLocaleString("ja-JP") : "";
+  el("checkoutError").textContent = "";
+  updateChange();
+}
+
+function inputCashKey(key) {
+  let digits = el("receivedAmount").value.replace(/\D/g, "");
+  if (key === "clear") digits = "";
+  else if (key === "backspace") digits = digits.slice(0, -1);
+  else if (/^\d{1,2}$/.test(key)) digits = `${digits}${key}`.replace(/^0+/, "").slice(0, 6);
+  setReceivedAmount(digits ? Number(digits) : 0);
+}
+
+function renderCashShortcuts(total) {
+  const nextThousand = Math.ceil((total + 1) / 1000) * 1000;
+  const candidates = [total, nextThousand, 2000, 5000, 10000, 20000];
+  const amounts = [...new Set(candidates.filter((amount) => amount >= total))].slice(0, 4);
+  el("cashShortcuts").innerHTML = amounts.map((amount) => `
+    <button type="button" data-cash="${amount}"${amount === total ? ' class="cash-exact-shortcut"' : ""}>
+      ${amount === total ? "<span>ぴったり</span>" : ""}<strong>${yen(amount)}</strong>
+    </button>
+  `).join("");
+}
+
 function openCashCheckout() {
   const total = cartTotal();
   if (!total || !salesRef) return;
   el("checkoutTotal").textContent = yen(total);
-  el("receivedAmount").value = "";
+  setReceivedAmount(0);
+  renderCashShortcuts(total);
   el("checkoutError").textContent = "";
-  updateChange();
   el("checkoutDialog").showModal();
 }
 
@@ -329,7 +359,10 @@ function formatDate(iso) {
 
 function renderHistory() {
   const daySales = currentDaySales();
+  const voidedCount = daySales.filter((sale) => sale.voidedAt).length;
   el("historyEmpty").hidden = daySales.length > 0;
+  el("deleteVoided").disabled = voidedCount === 0;
+  el("deleteVoided").textContent = voidedCount ? `取消済みを削除（${voidedCount}件）` : "取消済みを削除";
   el("historyList").innerHTML = daySales.map((sale) => `
     <article class="history-card" style="${sale.voidedAt ? "opacity:.48" : ""}">
       <div class="history-top">
@@ -407,6 +440,25 @@ async function resetData() {
     showToast("本日の会計をすべて取り消しました");
   } catch (error) {
     showToast("一括取消を完了できませんでした");
+  }
+}
+
+async function deleteVoidedSales() {
+  const targets = currentDaySales().filter((sale) => sale.voidedAt);
+  if (!targets.length) return showToast("本日の取消済みデータはありません");
+  if (!navigator.onLine) return showToast("削除はオンライン時に行ってください");
+  if (!window.confirm(`本日の取消済み ${targets.length}件を完全に削除しますか？`)) return;
+  if (!window.confirm("最終確認：削除した会計は復元できず、CSVにも残りません。削除しますか？")) return;
+
+  try {
+    for (let i = 0; i < targets.length; i += 400) {
+      const batch = firebase.firestore().batch();
+      targets.slice(i, i + 400).forEach((sale) => batch.delete(salesRef.doc(sale.id)));
+      await batch.commit();
+    }
+    showToast(`取消済み ${targets.length}件を削除しました`);
+  } catch (error) {
+    showToast("取消済みデータを削除できませんでした");
   }
 }
 
@@ -509,9 +561,10 @@ document.addEventListener("click", (event) => {
   }
   const cash = event.target.closest("[data-cash]");
   if (cash) {
-    el("receivedAmount").value = cash.dataset.cash === "exact" ? String(cartTotal()) : cash.dataset.cash;
-    updateChange();
+    setReceivedAmount(cash.dataset.cash);
   }
+  const cashKey = event.target.closest("[data-cash-key]");
+  if (cashKey) inputCashKey(cashKey.dataset.cashKey);
   const discountButton = event.target.closest("[data-discount-product]");
   if (discountButton) openDiscount(discountButton.dataset.discountProduct);
   const discountPreset = event.target.closest("[data-discount-preset]");
@@ -527,13 +580,13 @@ el("clearCart").addEventListener("click", () => {
     renderRegister();
   }
 });
-el("receivedAmount").addEventListener("input", updateChange);
-el("completeSale").addEventListener("click", () => completeSale("現金", el("receivedAmount").value));
+el("completeSale").addEventListener("click", () => completeSale("現金", receivedAmountValue()));
 el("applyDiscount").addEventListener("click", applyDiscount);
 el("undoLastSale").addEventListener("click", undoLastSale);
 el("dismissSaleComplete").addEventListener("click", hideSaleComplete);
 el("exportCsv").addEventListener("click", exportCsv);
 el("resetData").addEventListener("click", resetData);
+el("deleteVoided").addEventListener("click", deleteVoidedSales);
 window.addEventListener("online", updateConnection);
 window.addEventListener("offline", updateConnection);
 

@@ -87,6 +87,9 @@ h2 { margin: 3px 0 0; font-size: 1.3rem; }
 .text-button, .danger-link { border: 0; background: none; font-size: .78rem; font-weight: 800; }
 .text-button { color: var(--muted); }
 .danger-link { color: var(--red); }
+.history-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; flex-wrap: wrap; }
+.history-delete-button { min-height: 38px; border: 1px solid #efc9c5; border-radius: 10px; background: #fff7f6; color: var(--red); padding: 7px 10px; font-size: .74rem; font-weight: 900; }
+.history-delete-button:disabled { border-color: var(--line); background: #ece9e2; color: #9a9da4; cursor: default; }
 
 .product-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .product-button {
@@ -219,10 +222,25 @@ h2 { margin: 3px 0 0; font-size: 1.3rem; }
 .payment-button.active { border-color: var(--navy); background: var(--navy); color: white; }
 .cash-area { margin-top: 16px; }
 .cash-area.hidden { display: none; }
-#receivedAmount { width: 100%; border: 2px solid var(--line); border-radius: 13px; padding: 13px; font-size: 1.35rem; font-weight: 900; text-align: right; }
-#receivedAmount:focus { outline: 3px solid rgba(242,106,61,.2); border-color: var(--orange); }
-.cash-shortcuts { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; margin-top: 8px; }
-.cash-shortcuts button { border: 0; border-radius: 9px; background: #ece9e2; padding: 10px 3px; font-size: .76rem; font-weight: 800; }
+.cash-entry-grid { display: grid; gap: 12px; }
+.cash-input-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cash-input-heading label { margin: 0; }
+.cash-clear { min-height: 38px; border: 0; border-radius: 9px; background: #ece9e2; color: var(--muted); padding: 7px 12px; font-size: .76rem; font-weight: 900; }
+.cash-input-wrap { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; margin-top: 7px; border: 3px solid var(--orange); border-radius: 15px; background: white; padding-left: 15px; box-shadow: 0 0 0 4px rgba(242,106,61,.1); }
+.cash-input-wrap > span { font-size: 1.7rem; font-weight: 900; }
+#receivedAmount { min-width: 0; width: 100%; border: 0; outline: 0; background: transparent; padding: 13px 15px 13px 8px; color: var(--ink); font-size: 2rem; font-weight: 900; text-align: right; }
+#receivedAmount::placeholder { color: #a4a9b2; opacity: 1; }
+.cash-guide { margin: 13px 0 7px; color: var(--muted); font-size: .72rem; font-weight: 900; }
+.cash-shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.cash-shortcuts button { min-height: 53px; border: 1px solid var(--line); border-radius: 11px; background: #f0eee8; color: var(--ink); padding: 7px 5px; font-weight: 900; }
+.cash-shortcuts button span, .cash-shortcuts button strong { display: block; }
+.cash-shortcuts button span { color: var(--teal); font-size: .66rem; }
+.cash-shortcuts button strong { font-size: 1rem; }
+.cash-shortcuts button.cash-exact-shortcut { border-color: #a8d6d0; background: #e8f4f1; }
+.cash-keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.cash-keypad button { min-height: 58px; border: 1px solid var(--line); border-radius: 12px; background: white; color: var(--ink); font-size: 1.45rem; font-weight: 900; box-shadow: 0 3px 8px rgba(23,32,51,.06); }
+.cash-keypad button:active { border-color: var(--orange); background: #fff0ec; transform: scale(.97); }
+.cash-keypad .cash-backspace { background: #ece9e2; color: var(--muted); }
 .change-display { display: flex; align-items: baseline; justify-content: space-between; margin-top: 12px; border-radius: 13px; background: #e8f4f1; color: var(--teal); padding: 13px 15px; }
 .change-display strong { font-size: 1.8rem; }
 .change-display.short { background: #fff0ee; color: var(--red); }
@@ -257,6 +275,8 @@ h2 { margin: 3px 0 0; font-size: 1.3rem; }
   main { padding: 24px 22px 50px; }
   .product-grid { grid-template-columns: repeat(3, 1fr); }
   .product-button { min-height: 130px; }
+  .cash-dialog { width: min(100% - 30px, 760px); }
+  .cash-entry-grid { grid-template-columns: minmax(0, 1.05fr) minmax(280px, .95fr); gap: 16px; align-items: end; }
 }
 
 @media (min-width: 900px) and (orientation: landscape) {
