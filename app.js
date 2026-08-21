@@ -531,6 +531,7 @@ el("receivedAmount").addEventListener("input", updateChange);
 el("completeSale").addEventListener("click", () => completeSale("現金", el("receivedAmount").value));
 el("applyDiscount").addEventListener("click", applyDiscount);
 el("undoLastSale").addEventListener("click", undoLastSale);
+el("dismissSaleComplete").addEventListener("click", hideSaleComplete);
 el("exportCsv").addEventListener("click", exportCsv);
 el("resetData").addEventListener("click", resetData);
 window.addEventListener("online", updateConnection);

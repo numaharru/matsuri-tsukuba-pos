@@ -243,12 +243,15 @@ h2 { margin: 3px 0 0; font-size: 1.3rem; }
 .toast { position: fixed; z-index: 100; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translate(-50%, 25px); max-width: calc(100% - 28px); border-radius: 999px; background: var(--navy); color: white; padding: 11px 17px; opacity: 0; pointer-events: none; transition: .2s ease; font-size: .82rem; font-weight: 800; box-shadow: var(--shadow); }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-.sale-complete { position: fixed; z-index: 120; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; background: rgba(15,24,39,.94); color: white; text-align: center; }
+.sale-complete { position: fixed; z-index: 120; top: calc(70px + env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right)); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "mark copy close" "undo undo undo"; align-items: center; gap: 10px 12px; width: min(320px, calc(100% - 36px)); padding: 14px; border: 1px solid rgba(255,255,255,.16); border-radius: 17px; background: rgba(21,27,43,.97); color: white; box-shadow: 0 16px 45px rgba(10,14,24,.32); }
 .sale-complete[hidden] { display: none; }
-.complete-mark { display: grid; place-items: center; width: 88px; height: 88px; border-radius: 50%; background: #29a37a; font-size: 3.8rem; font-weight: 900; line-height: 1; }
-.sale-complete strong { margin-top: 8px; font-size: clamp(1.8rem, 5vw, 3rem); }
-.sale-complete span { color: #d5d9e2; font-size: 1.1rem; font-weight: 800; }
-.sale-complete button { min-width: 230px; min-height: 54px; margin-top: 16px; border: 1px solid rgba(255,255,255,.35); border-radius: 13px; background: transparent; color: white; font-weight: 900; }
+.complete-mark { grid-area: mark; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #29a37a; font-size: 1.8rem; font-weight: 900; line-height: 1; }
+.complete-copy { grid-area: copy; min-width: 0; }
+.complete-copy strong, .complete-copy span { display: block; }
+.complete-copy strong { overflow: hidden; font-size: 1rem; text-overflow: ellipsis; white-space: nowrap; }
+.complete-copy span { margin-top: 3px; color: #d5d9e2; font-size: .78rem; font-weight: 800; }
+.sale-complete #undoLastSale { grid-area: undo; min-height: 42px; border: 1px solid rgba(255,255,255,.35); border-radius: 11px; background: transparent; color: white; font-size: .8rem; font-weight: 900; }
+.complete-dismiss { grid-area: close; align-self: start; width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgba(255,255,255,.1); color: white; font-size: 1.2rem; line-height: 1; }
 
 @media (min-width: 680px) {
   main { padding: 24px 22px 50px; }

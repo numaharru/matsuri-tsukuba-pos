@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-title" content="まつりPOS" />
     <meta name="description" content="まつりつくば出店用のシンプルなPOS・売上進捗管理アプリ" />
     <link rel="manifest" href="./manifest.json" />
-    <link rel="stylesheet" href="./style.css?v=7-20260822" />
+    <link rel="stylesheet" href="./style.css?v=8-20260822" />
     <title>まつりつくば POS</title>
   </head>
   <body>
@@ -189,9 +189,12 @@
     </dialog>
 
     <div id="saleComplete" class="sale-complete" role="status" aria-live="assertive" hidden>
+      <button id="dismissSaleComplete" class="complete-dismiss" type="button" aria-label="完了通知を閉じる">×</button>
       <div class="complete-mark" aria-hidden="true">✓</div>
-      <strong id="completeTitle">会計完了</strong>
-      <span id="completeSummary"></span>
+      <div class="complete-copy">
+        <strong id="completeTitle">会計完了</strong>
+        <span id="completeSummary"></span>
+      </div>
       <button id="undoLastSale" type="button">直前の会計を取消</button>
     </div>
 
@@ -199,6 +202,6 @@
     <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js" defer></script>
     <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js" defer></script>
     <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore-compat.js" defer></script>
-    <script src="./app.js?v=7-20260822" defer></script>
+    <script src="./app.js?v=8-20260822" defer></script>
   </body>
 </html>
